@@ -1,0 +1,34 @@
+# 1. Thư viện (QUAN TRỌNG NHẤT)
+# Cái này nặng hàng trăm MB, không được up lên.
+# Người khác tải về chỉ cần chạy 'npm install' là có lại.
+node_modules/
+
+# 2. Cơ sở dữ liệu
+# File này chứa thông tin đặt tour/khách hàng.
+# Không nên up lên để bảo mật và tránh xung đột khi code ở nhiều máy.
+# Server của bạn đã có code tự sinh lại file này nếu thiếu, nên yên tâm.
+database.json
+
+# 3. Các file nhật ký lỗi (Logs)
+# File rác sinh ra khi chạy code bị lỗi
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs
+*.log
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# 4. File môi trường (Bảo mật)
+# Chứa key/mật khẩu (nếu sau này bạn nâng cấp dự án)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# 5. File rác hệ điều hành
+.DS_Store
+Thumbs.db

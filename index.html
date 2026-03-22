@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evo Travel - Đẳng Cấp Du Lịch</title>
+    
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Be Vietnam Pro', sans-serif; background-color: #f8fafc; }
+        .glass-nav { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        .hero-section { background: linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.6)), url('https://ik.imagekit.io/tvlk/blog/2022/10/vinh-ha-long-2-1.jpg'); background-size: cover; background-position: center; background-attachment: fixed; }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out; }
+        .animate-slide-up { animation: slideUp 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .card-hover:hover { transform: translateY(-5px); box-shadow: 0 15px 30px rgba(0,0,0,0.1); }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const API = 'http://localhost:5000/api';
+
+        // --- UI COMPONENTS ---
+
+        const Modal = ({ children, onClose, title, size = 'md' }) => (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in backdrop-blur-sm">
+                <div className={`bg-white rounded-2xl shadow-2xl w-full ${size === 'lg' ? 'max-w-4xl' : 'max-w-lg'} relative overflow-hidden flex flex-col max-h-[90vh]`}>
+                    <div className="px-6 py-4 border-b flex justify-between items-center bg-gradient-to-r from-blue-600 to-blue-500 text-white">
+                        <h3 className="font-bold text-lg">{title}</h3>
+                        <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/20 transition">&times;</button>
+                    </div>
+                    <div className="p-6 overflow-y-auto custom-scrollbar">{children}</div>
+                </div>
+            </div>
+        );
+
+        const StarRating = ({ rating, setRating, readonly = false }) => (
+            <div className="flex text-yellow-400 gap-1">
+                {[1, 2, 3, 4, 5].map(star => (
+                    <i key={star} 
+                       className={`${star <= rating ? 'fas' : 'far'} fa-star ${!readonly ? 'cursor-pointer hover:scale-110 transition' : ''}`}
+                       onClick={() => !readonly && setRating(star)}
+                    ></i>
+                ))}
+            </div>
+        );
+
+        const Navbar = ({ setPage, user, logout, cartCount }) => (
+            <nav className="glass-nav shadow-sm sticky top-0 z-40 transition-all duration-300">
+                <div className="container mx-auto px-4 py-3 flex justify-between items-center">
+                    <div className="flex items-center gap-3 cursor-pointer group" onClick={() => setPage('home')}>
+                        <div className="bg-blue-600 text-white p-2 rounded-lg group-hover:rotate-12 transition duration-300">
+                            <i className="fas fa-plane-departure text-xl"></i>
+                        </div>
+                        <span className="text-2xl font-extrabold text-blue-900 tracking-tight">EVO <span className="text-blue-600">TRAVEL</span></span>
+                    </div>
+                    
+                    <div className="hidden md:flex items-center gap-8 font-semibold text-gray-600">
+                        <button onClick={() => setPage('home')} className="hover:text-blue-600 relative group">
+                            Trang Chủ <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-blue-600 transition-all group-hover:w-full"></span>
+                        </button>
+                        <button onClick={() => setPage('tours')} className="hover:text-blue-600 relative group">
+                            Tour Du Lịch <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-blue-600 transition-all group-hover:w-full"></span>
+                        </button>
+                        <button onClick={() => setPage('news')} className="hover:text-blue-600 relative group">
+                            Tin Tức <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-blue-600 transition-all group-hover:w-full"></span>
+                        </button>
+                        {user?.role === 'admin' && (
+                            <button onClick={() => setPage('admin')} className="text-purple-600 bg-purple-50 px-3 py-1 rounded-full border border-purple-200 hover:bg-purple-100 transition">
+                                <i className="fas fa-chart-line mr-1"></i> Quản Trị
+                            </button>
+                        )}
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                        {user ? (
+                            <div className="flex items-center gap-3 bg-gray-50 p-1 pr-4 rounded-full border">
+                                <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold">
+                                    {user.fullname.charAt(0)}
+                                </div>
+                                <div className="hidden sm:block">
+                                    <p className="text-xs text-gray-500">Xin chào,</p>
+                                    <p className="text-sm font-bold text-gray-800 leading-none truncate max-w-[100px]">{user.fullname}</p>
+                                </div>
+                                <button onClick={logout} className="ml-2 text-red-400 hover:text-red-600 hover:bg-red-50 w-8 h-8 rounded-full flex items-center justify-center transition" title="Đăng xuất">
+                                    <i className="fas fa-sign-out-alt"></i>
+                                </button>
+                            </div>
+                        ) : (
+                            <button onClick={() => setPage('auth')} className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-6 py-2.5 rounded-full font-bold shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition duration-300">
+                                Đăng Nhập
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </nav>
+        );
+
+        // --- PAGE COMPONENTS ---
+
+        const Home = ({ data, setPage, onBook, onSearch }) => {
+            const [localSearch, setLocalSearch] = useState('');
+            
+            return (
+                <div className="animate-fade-in">
+                    {/* Hero Banner */}
+                    <div className="hero-section h-[550px] flex flex-col items-center justify-center text-center text-white px-4 relative overflow-hidden">
+                        <div className="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-[#f8fafc] to-transparent"></div>
+                        
+                        <span className="bg-blue-600/80 backdrop-blur-sm px-4 py-1 rounded-full text-sm font-bold mb-4 animate-slide-up">✨ KHÁM PHÁ VẺ ĐẸP VIỆT NAM ✨</span>
+                        <h1 className="text-4xl md:text-7xl font-black mb-6 drop-shadow-2xl animate-slide-up" style={{animationDelay: '0.1s'}}>
+                            CHUYẾN ĐI CỦA <br/> <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500">ƯỚC MƠ</span>
+                        </h1>
+                        
+                        <div className="bg-white/20 backdrop-blur-md p-2 rounded-full shadow-2xl flex max-w-2xl w-full animate-slide-up border border-white/30" style={{animationDelay: '0.2s'}}>
+                            <div className="flex-1 flex items-center bg-white rounded-full px-4">
+                                <i className="fas fa-search text-gray-400 mr-3"></i>
+                                <input 
+                                    className="flex-1 py-3 text-gray-800 outline-none bg-transparent font-medium" 
+                                    placeholder="Bạn muốn đi đâu? (Đà Lạt, Sapa...)" 
+                                    value={localSearch}
+                                    onChange={e => setLocalSearch(e.target.value)}
+                                    onKeyDown={e => e.key === 'Enter' && onSearch(localSearch)}
+                                />
+                            </div>
+                            <button 
+                                onClick={() => onSearch(localSearch)} 
+                                className="bg-blue-600 px-8 py-3 rounded-full font-bold hover:bg-blue-700 transition ml-2 shadow-lg"
+                            >
+                                TÌM KIẾM
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Stats Bar */}
+                    <div className="container mx-auto px-4 -mt-10 relative z-10 mb-16">
+                        <div className="bg-white rounded-xl shadow-xl p-8 grid grid-cols-2 md:grid-cols-4 gap-8 text-center border border-gray-100">
+                            <div><div className="text-3xl font-bold text-blue-600">500+</div><div className="text-gray-500 text-sm">Điểm đến</div></div>
+                            <div><div className="text-3xl font-bold text-blue-600">20k+</div><div className="text-gray-500 text-sm">Khách hàng</div></div>
+                            <div><div className="text-3xl font-bold text-blue-600">10k+</div><div className="text-gray-500 text-sm">Review 5 sao</div></div>
+                            <div><div className="text-3xl font-bold text-blue-600">24/7</div><div className="text-gray-500 text-sm">Hỗ trợ</div></div>
+                        </div>
+                    </div>
+
+                    {/* Tours List */}
+                    <div className="container mx-auto px-4 pb-16">
+                        <div className="flex justify-between items-end mb-10">
+                            <div>
+                                <h2 className="text-3xl font-bold text-gray-900">Tour Nổi Bật Nhất</h2>
+                                <p className="text-gray-500 mt-2">Được nhiều khách hàng lựa chọn trong tháng này</p>
+                            </div>
+                            <button onClick={() => setPage('tours')} className="text-blue-600 font-bold hover:bg-blue-50 px-4 py-2 rounded-lg transition">
+                                Xem tất cả <i className="fas fa-arrow-right ml-2"></i>
+                            </button>
+                        </div>
+
+                        {data.tours.length === 0 ? (
+                            <div className="text-center py-20 bg-white rounded-xl shadow-sm">
+                                <i className="fas fa-search text-6xl text-gray-200 mb-4"></i>
+                                <p className="text-xl text-gray-500">Không tìm thấy tour nào phù hợp.</p>
+                                <button onClick={() => onSearch('')} className="mt-4 text-blue-600 underline">Xóa bộ lọc</button>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-8">
+                                {data.tours.map((t, idx) => (
+                                    <div key={t.id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden card-hover transition duration-300 flex flex-col h-full animate-fade-in" style={{animationDelay: `${idx * 0.1}s`}}>
+                                        <div className="relative h-60 overflow-hidden group">
+                                            <img src={t.img} className="w-full h-full object-cover group-hover:scale-110 transition duration-700" loading="lazy" />
+                                            <div className="absolute top-3 left-3 flex gap-2">
+                                                <span className="bg-white/90 backdrop-blur text-blue-800 text-xs font-bold px-3 py-1 rounded-full shadow-sm">{t.cat}</span>
+                                            </div>
+                                            {t.oldPrice && (
+                                                <div className="absolute bottom-3 right-3 bg-red-600 text-white text-xs font-bold px-2 py-1 rounded shadow">
+                                                    Giảm {Math.round((1 - t.price/t.oldPrice)*100)}%
+                                                </div>
+                                            )}
+                                        </div>
+                                        <div className="p-5 flex flex-col flex-1">
+                                            <div className="flex items-center gap-2 text-xs text-gray-500 mb-2">
+                                                <span><i className="far fa-clock"></i> {t.days}</span>
+                                                <span>•</span>
+                                                <span><i className="fas fa-map-marker-alt"></i> {t.start}</span>
+                                            </div>
+                                            <h3 className="font-bold text-lg text-gray-800 mb-2 line-clamp-2 hover:text-blue-600 cursor-pointer transition" onClick={() => onBook(t)}>{t.name}</h3>
+                                            
+                                            <div className="mt-auto pt-4 border-t border-gray-100 flex justify-between items-end">
+                                                <div>
+                                                    <p className="text-xs text-gray-400 line-through decoration-red-400">{t.oldPrice ? t.oldPrice.toLocaleString() + 'đ' : ''}</p>
+                                                    <p className="text-xl font-bold text-blue-600">{t.price.toLocaleString()}đ</p>
+                                                </div>
+                                                <button onClick={() => onBook(t)} className="bg-blue-600 text-white w-10 h-10 rounded-full flex items-center justify-center hover:bg-blue-700 hover:rotate-90 transition shadow-lg shadow-blue-200">
+                                                    <i className="fas fa-plus"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const AdminDashboard = ({ user }) => {
+            const [data, setData] = useState(null);
+            const [tab, setTab] = useState('overview');
+            const [formTour, setFormTour] = useState({ name: '', price: '', oldPrice: '', img: '', cat: 'Miền Bắc', days: '3N2Đ', start: 'Hà Nội', slots: 20, desc: '' });
+
+            const refreshData = async () => setData((await axios.get(`${API}/admin/dashboard`)).data);
+            useEffect(() => { refreshData(); }, []);
+
+            const handleAddTour = async () => {
+                if(!formTour.name) return alert("Vui lòng nhập tên tour");
+                await axios.post(`${API}/admin/tours`, formTour);
+                alert("Thêm tour thành công!");
+                refreshData();
+                setTab('tours');
+            };
+
+            const handleDeleteTour = async (id) => { if(confirm("Xóa tour này?")) { await axios.delete(`${API}/admin/tours/${id}`); refreshData(); } };
+            const handleDeleteBooking = async (id) => { if(confirm("Xóa đơn này?")) { await axios.delete(`${API}/admin/bookings/${id}`); refreshData(); } };
+            
+            const updateStatus = async (id, status) => {
+                await axios.patch(`${API}/admin/bookings/${id}`, { status });
+                refreshData();
+            };
+
+            if(!data) return <div className="min-h-screen flex items-center justify-center"><i className="fas fa-circle-notch fa-spin text-4xl text-blue-600"></i></div>;
+
+            return (
+                <div className="container mx-auto px-4 py-8 min-h-screen">
+                    <div className="flex flex-col md:flex-row gap-8">
+                        {/* Sidebar */}
+                        <div className="w-full md:w-64 flex-shrink-0">
+                            <div className="bg-white rounded-xl shadow-sm p-6 sticky top-24">
+                                <div className="flex items-center gap-3 mb-8">
+                                    <div className="w-12 h-12 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center text-xl font-bold"><i className="fas fa-user-shield"></i></div>
+                                    <div>
+                                        <h3 className="font-bold text-gray-800">Admin Panel</h3>
+                                        <p className="text-xs text-gray-500">Quản lý hệ thống</p>
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <button onClick={() => setTab('overview')} className={`w-full text-left px-4 py-3 rounded-lg font-medium transition ${tab==='overview' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'}`}><i className="fas fa-chart-pie w-6"></i> Tổng quan</button>
+                                    <button onClick={() => setTab('bookings')} className={`w-full text-left px-4 py-3 rounded-lg font-medium transition ${tab==='bookings' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'}`}><i className="fas fa-ticket-alt w-6"></i> Đơn hàng</button>
+                                    <button onClick={() => setTab('tours')} className={`w-full text-left px-4 py-3 rounded-lg font-medium transition ${tab==='tours' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'}`}><i className="fas fa-map-marked-alt w-6"></i> Quản lý Tour</button>
+                                    <button onClick={() => setTab('add')} className={`w-full text-left px-4 py-3 rounded-lg font-medium transition ${tab==='add' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'}`}><i className="fas fa-plus-circle w-6"></i> Thêm Tour Mới</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Content */}
+                        <div className="flex-1">
+                            {tab === 'overview' && (
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-fade-in">
+                                    <div className="bg-gradient-to-br from-blue-500 to-blue-600 text-white p-6 rounded-2xl shadow-lg">
+                                        <p className="text-blue-100 mb-1">Doanh thu tạm tính</p>
+                                        <h3 className="text-3xl font-bold">{data.stats.revenue.toLocaleString()}đ</h3>
+                                        <div className="mt-4 text-xs bg-white/20 w-fit px-2 py-1 rounded">+12% so với tháng trước</div>
+                                    </div>
+                                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+                                        <div className="flex justify-between items-start">
+                                            <div>
+                                                <p className="text-gray-500 mb-1">Tổng đơn hàng</p>
+                                                <h3 className="text-3xl font-bold text-gray-800">{data.bookings.length}</h3>
+                                            </div>
+                                            <div className="w-10 h-10 bg-green-100 text-green-600 rounded-full flex items-center justify-center"><i className="fas fa-shopping-cart"></i></div>
+                                        </div>
+                                    </div>
+                                    <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+                                        <div className="flex justify-between items-start">
+                                            <div>
+                                                <p className="text-gray-500 mb-1">Thành viên</p>
+                                                <h3 className="text-3xl font-bold text-gray-800">{data.users.length}</h3>
+                                            </div>
+                                            <div className="w-10 h-10 bg-orange-100 text-orange-600 rounded-full flex items-center justify-center"><i className="fas fa-users"></i></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {tab === 'bookings' && (
+                                <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden animate-fade-in">
+                                    <div className="p-6 border-b"><h3 className="font-bold text-lg">Quản lý Đặt Tour</h3></div>
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-sm text-left">
+                                            <thead className="bg-gray-50 text-gray-600 font-medium">
+                                                <tr><th className="p-4">ID</th><th className="p-4">Khách hàng</th><th className="p-4">Tour</th><th className="p-4">Ngày đặt</th><th className="p-4">Trạng thái</th><th className="p-4">Hành động</th></tr>
+                                            </thead>
+                                            <tbody className="divide-y">
+                                                {data.bookings.map(b => (
+                                                    <tr key={b.id} className="hover:bg-gray-50 transition">
+                                                        <td className="p-4 font-mono text-gray-500">#{b.id.toString().slice(-6)}</td>
+                                                        <td className="p-4 font-medium">{b.fullname}<br/><span className="text-xs text-gray-500">{b.phone}</span></td>
+                                                        <td className="p-4 max-w-xs truncate" title={b.tourName}>{b.tourName}</td>
+                                                        <td className="p-4">{b.date.split(',')[0]}</td>
+                                                        <td className="p-4">
+                                                            <select 
+                                                                value={b.status} 
+                                                                onChange={(e) => updateStatus(b.id, e.target.value)}
+                                                                className={`px-3 py-1 rounded-full text-xs font-bold border-none outline-none cursor-pointer ${
+                                                                    b.status === 'Chờ xác nhận' ? 'bg-yellow-100 text-yellow-700' :
+                                                                    b.status === 'Đã xác nhận' ? 'bg-blue-100 text-blue-700' :
+                                                                    b.status === 'Hoàn thành' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                                                                }`}
+                                                            >
+                                                                <option value="Chờ xác nhận">Chờ xác nhận</option>
+                                                                <option value="Đã xác nhận">Đã xác nhận</option>
+                                                                <option value="Hoàn thành">Hoàn thành</option>
+                                                                <option value="Đã hủy">Đã hủy</option>
+                                                            </select>
+                                                        </td>
+                                                        <td className="p-4">
+                                                            <button onClick={() => handleDeleteBooking(b.id)} className="text-red-500 hover:bg-red-50 w-8 h-8 rounded flex items-center justify-center transition"><i className="fas fa-trash"></i></button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            )}
+
+                            {tab === 'add' && (
+                                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-8 animate-fade-in max-w-2xl">
+                                    <h3 className="font-bold text-xl mb-6 text-gray-800">Thêm Tour Mới</h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="md:col-span-2"><label className="text-sm font-bold text-gray-600 mb-2 block">Tên Tour</label><input value={formTour.name} onChange={e=>setFormTour({...formTour, name:e.target.value})} className="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none" /></div>
+                                        <div><label className="text-sm font-bold text-gray-600 mb-2 block">Giá Tour (VNĐ)</label><input type="number" value={formTour.price} onChange={e=>setFormTour({...formTour, price:e.target.value})} className="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none" /></div>
+                                        <div><label className="text-sm font-bold text-gray-600 mb-2 block">Giá Gốc (VNĐ)</label><input type="number" value={formTour.oldPrice} onChange={e=>setFormTour({...formTour, oldPrice:e.target.value})} className="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500 outline-none" /></div>
+                                        <div><label className="text-sm font-bold text-gray-600 mb-2 block">Khu vực</label><select value={formTour.cat} onChange={e=>setFormTour({...formTour, cat:e.target.value})} className="w-full border rounded-lg p-3"><option>Miền Bắc</option><option>Miền Trung</option><option>Miền Nam</option><option>Quốc Tế</option></select></div>
+                                        <div><label className="text-sm font-bold text-gray-600 mb-2 block">Thời gian</label><input value={formTour.days} onChange={e=>setFormTour({...formTour, days:e.target.value})} className="w-full border rounded-lg p-3" placeholder="Ví dụ: 3N2Đ" /></div>
+                                        <div className="md:col-span-2"><label className="text-sm font-bold text-gray-600 mb-2 block">Link Ảnh (URL)</label><input value={formTour.img} onChange={e=>setFormTour({...formTour, img:e.target.value})} className="w-full border rounded-lg p-3" /></div>
+                                        <div className="md:col-span-2"><label className="text-sm font-bold text-gray-600 mb-2 block">Mô tả chi tiết</label><textarea value={formTour.desc} onChange={e=>setFormTour({...formTour, desc:e.target.value})} className="w-full border rounded-lg p-3 h-24"></textarea></div>
+                                    </div>
+                                    <button onClick={handleAddTour} className="w-full bg-blue-600 text-white font-bold py-4 rounded-xl mt-8 hover:bg-blue-700 transition shadow-lg shadow-blue-200">XÁC NHẬN THÊM TOUR</button>
+                                </div>
+                            )}
+
+                             {tab === 'tours' && (
+                                <div className="grid grid-cols-1 gap-4 animate-fade-in">
+                                    {data.tours.map(t => (
+                                        <div key={t.id} className="bg-white p-4 rounded-xl shadow-sm border flex items-center gap-4">
+                                            <img src={t.img} className="w-20 h-20 rounded-lg object-cover" />
+                                            <div className="flex-1">
+                                                <h4 className="font-bold text-lg">{t.name}</h4>
+                                                <div className="text-sm text-gray-500">{t.cat} | {parseInt(t.price).toLocaleString()}đ</div>
+                                            </div>
+                                            <button onClick={() => handleDeleteTour(t.id)} className="bg-red-50 text-red-500 px-4 py-2 rounded-lg font-bold hover:bg-red-100">Xóa</button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Auth = ({ setUser, setPage }) => {
+            const [isLogin, setIsLogin] = useState(true);
+            const [val, setVal] = useState({});
+            const [loading, setLoading] = useState(false);
+
+            const submit = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                const res = await axios.post(`${API}/auth/${isLogin?'login':'register'}`, val);
+                setLoading(false);
+                if(res.data.success) { 
+                    setUser(res.data.user); 
+                    setPage('home'); 
+                } else { 
+                    alert(res.data.msg); 
+                }
+            };
+
+            return (
+                <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+                    <div className="bg-white p-8 md:p-12 rounded-2xl shadow-2xl w-full max-w-md animate-slide-up relative overflow-hidden">
+                        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-blue-500 to-purple-500"></div>
+                        <h2 className="text-3xl font-black text-center mb-2 text-gray-800">{isLogin ? 'ĐĂNG NHẬP' : 'TẠO TÀI KHOẢN'}</h2>
+                        <p className="text-center text-gray-500 mb-8">Chào mừng bạn đến với Evo Travel</p>
+                        
+                        <form onSubmit={submit} className="space-y-4">
+                            <div className="relative">
+                                <i className="fas fa-user absolute left-4 top-4 text-gray-400"></i>
+                                <input onChange={e=>setVal({...val, username: e.target.value})} className="w-full bg-gray-50 border border-gray-200 p-3.5 pl-12 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="Tên đăng nhập" required />
+                            </div>
+                            <div className="relative">
+                                <i className="fas fa-lock absolute left-4 top-4 text-gray-400"></i>
+                                <input type="password" onChange={e=>setVal({...val, password: e.target.value})} className="w-full bg-gray-50 border border-gray-200 p-3.5 pl-12 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="Mật khẩu" required />
+                            </div>
+                            {!isLogin && (
+                                <>
+                                    <div className="relative">
+                                        <i className="fas fa-signature absolute left-4 top-4 text-gray-400"></i>
+                                        <input onChange={e=>setVal({...val, fullname: e.target.value})} className="w-full bg-gray-50 border border-gray-200 p-3.5 pl-12 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="Họ và tên" required />
+                                    </div>
+                                    <div className="relative">
+                                        <i className="fas fa-envelope absolute left-4 top-4 text-gray-400"></i>
+                                        <input type="email" onChange={e=>setVal({...val, email: e.target.value})} className="w-full bg-gray-50 border border-gray-200 p-3.5 pl-12 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition" placeholder="Email" required />
+                                    </div>
+                                </>
+                            )}
+                            <button disabled={loading} className="w-full bg-blue-600 text-white font-bold py-4 rounded-xl hover:bg-blue-700 transition shadow-lg shadow-blue-200 mt-4 disabled:opacity-70">
+                                {loading ? <i className="fas fa-spinner fa-spin"></i> : (isLogin ? 'ĐĂNG NHẬP' : 'ĐĂNG KÝ')}
+                            </button>
+                        </form>
+                        
+                        <p className="text-center mt-8 text-sm text-gray-500">
+                            {isLogin ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} 
+                            <span className="text-blue-600 font-bold cursor-pointer hover:underline ml-1" onClick={() => setIsLogin(!isLogin)}>
+                                {isLogin ? 'Đăng ký ngay' : 'Đăng nhập'}
+                            </span>
+                        </p>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- ROOT COMPONENT ---
+
+        const App = () => {
+            const [page, setPage] = useState('home');
+            const [user, setUser] = useState(JSON.parse(localStorage.getItem('user')));
+            const [data, setData] = useState({ tours: [], news: [], reviews: [] });
+            const [selectedTour, setSelectedTour] = useState(null);
+            
+            // Sync user to local storage
+            useEffect(() => {
+                if(user) localStorage.setItem('user', JSON.stringify(user));
+                else localStorage.removeItem('user');
+            }, [user]);
+
+            // Load initial data
+            useEffect(() => { loadData(); }, []);
+
+            const loadData = async () => {
+                const res = await axios.get(`${API}/data`);
+                setData(res.data);
+            };
+
+            const handleSearch = async (query) => {
+                const res = await axios.get(`${API}/tours?q=${query}`);
+                setData(prev => ({...prev, tours: res.data}));
+                setPage('tours');
+            };
+
+            const openBookModal = (t) => {
+                if(!user) return setPage('auth');
+                setSelectedTour(t);
+            };
+
+            const submitBooking = async (e) => {
+                e.preventDefault();
+                const phone = e.target.phone.value;
+                const guests = e.target.guests.value;
+                
+                await axios.post(`${API}/bookings`, {
+                    userId: user.id,
+                    fullname: user.fullname,
+                    phone,
+                    guests,
+                    tourName: selectedTour.name,
+                    price: selectedTour.price * guests
+                });
+                
+                alert("🎉 Đặt tour thành công! Chúng tôi sẽ liên hệ lại ngay.");
+                setSelectedTour(null);
+            };
+
+            const handleReview = async (e) => {
+                e.preventDefault();
+                const comment = e.target.comment.value;
+                await axios.post(`${API}/reviews`, { tourId: selectedTour.id, user: user.fullname, rating: 5, comment });
+                alert("Cảm ơn đánh giá của bạn!");
+                // Reload data to see review
+                loadData();
+            };
+
+            return (
+                <div className="flex flex-col min-h-screen">
+                    {page !== 'auth' && <Navbar setPage={setPage} user={user} logout={() => {setUser(null); setPage('home');}} />}
+                    
+                    <div className="flex-1">
+                        {page === 'home' && <Home data={data} setPage={setPage} onBook={openBookModal} onSearch={handleSearch} />}
+                        {page === 'tours' && <Home data={data} setPage={setPage} onBook={openBookModal} onSearch={handleSearch} />}
+                        {page === 'auth' && <Auth setUser={setUser} setPage={setPage} />}
+                        {page === 'admin' && <AdminDashboard user={user} />}
+                        
+                        {page === 'news' && (
+                            <div className="container mx-auto px-4 py-16 animate-fade-in">
+                                <h2 className="text-3xl font-bold mb-8 text-center">Tin Tức & Sự Kiện</h2>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                    {data.news.map(n => (
+                                        <div key={n.id} className="bg-white rounded-xl shadow-sm overflow-hidden flex gap-4 p-4 hover:shadow-md transition">
+                                            <img src={n.img} className="w-32 h-32 object-cover rounded-lg flex-shrink-0" />
+                                            <div>
+                                                <div className="text-xs text-blue-600 font-bold mb-1">{n.date}</div>
+                                                <h3 className="font-bold text-xl mb-2 hover:text-blue-600 cursor-pointer">{n.title}</h3>
+                                                <p className="text-gray-500 text-sm line-clamp-2">{n.content}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* BOOKING MODAL */}
+                    {selectedTour && (
+                        <Modal title="XÁC NHẬN ĐẶT TOUR" onClose={() => setSelectedTour(null)} size="lg">
+                            <div className="flex flex-col md:flex-row gap-8">
+                                <div className="md:w-1/2">
+                                    <img src={selectedTour.img} className="w-full h-48 object-cover rounded-xl shadow-md mb-4" />
+                                    <h2 className="text-2xl font-bold text-gray-800 mb-2">{selectedTour.name}</h2>
+                                    <p className="text-gray-500 mb-4 text-sm">{selectedTour.desc}</p>
+                                    
+                                    <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                                        <div className="flex justify-between mb-2">
+                                            <span className="text-gray-600">Giá vé:</span>
+                                            <span className="font-bold text-blue-600">{parseInt(selectedTour.price).toLocaleString()}đ</span>
+                                        </div>
+                                        <div className="flex justify-between mb-2">
+                                            <span className="text-gray-600">Thời gian:</span>
+                                            <span className="font-bold text-gray-800">{selectedTour.days}</span>
+                                        </div>
+                                        <div className="flex justify-between">
+                                            <span className="text-gray-600">Khởi hành:</span>
+                                            <span className="font-bold text-gray-800">{selectedTour.start}</span>
+                                        </div>
+                                    </div>
+
+                                    {/* Reviews Section */}
+                                    <div className="mt-6">
+                                        <h4 className="font-bold text-gray-700 mb-3">Đánh giá gần đây</h4>
+                                        <div className="space-y-3 max-h-32 overflow-y-auto custom-scrollbar">
+                                            {data.reviews.filter(r => r.tourId === selectedTour.id).length === 0 ? <p className="text-sm text-gray-400 italic">Chưa có đánh giá nào.</p> : 
+                                            data.reviews.filter(r => r.tourId === selectedTour.id).map((r, i) => (
+                                                <div key={i} className="text-sm border-b pb-2">
+                                                    <div className="flex justify-between">
+                                                        <span className="font-bold">{r.user}</span>
+                                                        <StarRating rating={r.rating} readonly />
+                                                    </div>
+                                                    <p className="text-gray-600 mt-1">{r.comment}</p>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="md:w-1/2">
+                                    <form onSubmit={submitBooking} className="space-y-4">
+                                        <h3 className="font-bold text-gray-700 border-b pb-2">Thông tin khách hàng</h3>
+                                        <div>
+                                            <label className="text-xs font-bold text-gray-500 uppercase">Họ và tên</label>
+                                            <input value={user.fullname} disabled className="w-full bg-gray-100 border p-3 rounded-lg text-gray-500" />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-bold text-gray-500 uppercase">Số điện thoại <span className="text-red-500">*</span></label>
+                                            <input name="phone" required className="w-full bg-white border p-3 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" placeholder="090..." />
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-bold text-gray-500 uppercase">Số lượng khách <span className="text-red-500">*</span></label>
+                                            <input name="guests" type="number" min="1" defaultValue="1" className="w-full bg-white border p-3 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" />
+                                        </div>
+                                        
+                                        <button className="w-full bg-red-600 text-white font-bold py-4 rounded-xl shadow-lg hover:bg-red-700 transition mt-4">
+                                            XÁC NHẬN ĐẶT TOUR
+                                        </button>
+                                        <p className="text-xs text-center text-gray-400 mt-2">Bằng cách đặt tour, bạn đồng ý với điều khoản của chúng tôi.</p>
+                                    </form>
+
+                                    {/* Viết Review nhanh */}
+                                    <form onSubmit={handleReview} className="mt-6 pt-6 border-t">
+                                        <h4 className="font-bold text-sm text-gray-700 mb-2">Viết đánh giá nhanh</h4>
+                                        <div className="flex gap-2">
+                                            <input name="comment" className="flex-1 border p-2 rounded text-sm" placeholder="Tour thế nào?" />
+                                            <button className="bg-gray-800 text-white px-3 py-2 rounded text-sm font-bold">Gửi</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </Modal>
+                    )}
+
+                    {page !== 'auth' && (
+                        <footer className="bg-gray-900 text-gray-400 pt-16 pb-8">
+                            <div className="container mx-auto px-4 grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
+                                <div>
+                                    <div className="text-2xl font-black text-white mb-4 tracking-tighter">EVO TRAVEL</div>
+                                    <p className="text-sm leading-relaxed">Hệ thống đặt tour du lịch hàng đầu Việt Nam. Chúng tôi cam kết mang lại những trải nghiệm tuyệt vời nhất cho chuyến đi của bạn.</p>
+                                </div>
+                                <div>
+                                    <h4 className="text-white font-bold mb-4">Về Chúng Tôi</h4>
+                                    <ul className="space-y-2 text-sm">
+                                        <li><a href="#" className="hover:text-blue-500">Giới thiệu</a></li>
+                                        <li><a href="#" className="hover:text-blue-500">Tuyển dụng</a></li>
+                                        <li><a href="#" className="hover:text-blue-500">Chính sách bảo mật</a></li>
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h4 className="text-white font-bold mb-4">Hỗ Trợ</h4>
+                                    <ul className="space-y-2 text-sm">
+                                        <li><a href="#" className="hover:text-blue-500">Trung tâm trợ giúp</a></li>
+                                        <li><a href="#" className="hover:text-blue-500">Quy định hoàn tiền</a></li>
+                                        <li><a href="#" className="hover:text-blue-500">Liên hệ hợp tác</a></li>
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h4 className="text-white font-bold mb-4">Kết Nối</h4>
+                                    <div className="flex gap-4">
+                                        <a href="#" className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center hover:bg-blue-600 transition"><i className="fab fa-facebook-f"></i></a>
+                                        <a href="#" className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center hover:bg-pink-600 transition"><i className="fab fa-instagram"></i></a>
+                                        <a href="#" className="w-10 h-10 bg-gray-800 rounded-full flex items-center justify-center hover:bg-red-600 transition"><i className="fab fa-youtube"></i></a>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="text-center border-t border-gray-800 pt-8 text-sm text-gray-600">
+                                © 2025 Evo Travel Enterprise. All rights reserved.
+                            </div>
+                        </footer>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
